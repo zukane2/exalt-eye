@@ -29,10 +29,7 @@ from pathlib import Path
 
 import keyboard  # global hotkeys
 
-from update_check import VERSION as _APP_VERSION
-from update_check import check_async_info as _check_update_async_info
 from desktop_shortcut import ensure_async as _ensure_shortcut_async
-import updater as _updater
 from price_sources import (NinjaClient, TradeClient,
                            TradeUnavailable, format_price, format_total_price,
                            price_age_text)
@@ -1853,11 +1850,6 @@ class Overlay:
         self._capture_key = None  # config key being rebound
         self._settings_buttons = {}
         self._settings_status = None
-        self._update_notice = None  # set by the update check thread
-        self._update_info = None    # ReleaseInfo, when one exists
-        self._update_prompt_win = None
-        self._update_prompt_tries = 0
-        self._update_declined = False  # "Later" lasts this launch
         self.ninja = NinjaClient(cfg["league"], cfg["ninja_ttl_seconds"])
         self.ninja.start_background_refresh()
         self.trade = TradeClient(cfg["league"])
@@ -3365,9 +3357,6 @@ class Overlay:
             win, text="", bg=self.BG, fg=self.MUTED, justify="left",
             anchor="w", wraplength=460)
         self._settings_status.pack(fill="x", padx=12, pady=(8, 4))
-        if self._update_notice:
-            self._settings_status.config(
-                text=self._update_notice, fg=self.GOOD)
         btn_row = tk.Frame(win, bg=self.BG)
         btn_row.pack(fill="x", padx=12, pady=(2, 10))
         tk.Button(btn_row, text="Reset defaults",
@@ -3480,182 +3469,6 @@ class Overlay:
         except OSError:
             pass
 
-    def _on_update_notice(self, info):
-        # Called from the update-check thread with a ReleaseInfo;
-        # stash it, print it, surface it in the settings window if
-        # it is open, and offer the one-time update prompt once
-        # the overlay is idle (via the Tk main thread).
-        self._update_info = info
-        self._update_notice = info.notice
-        print(f"[update] {info.notice}")
-        try:
-            self.root.after(0, lambda: self._settings_note(info.notice))
-            self.root.after(0, self._maybe_prompt_update)
-        except Exception:  # noqa: BLE001 - shutting down
-            pass
-
-    def _update_idle(self):
-        # The prompt must never interrupt a scan in progress or
-        # stack onto a visible panel / the settings window.
-        if self._scanning or self._stash_scanning:
-            return False
-        if self._settings_win is not None:
-            return False
-        try:
-            return self.root.state() == "withdrawn"
-        except Exception:  # noqa: BLE001 - window going away
-            return False
-
-    def _maybe_prompt_update(self):
-        info = self._update_info
-        if (info is None or self._update_declined
-                or self._update_prompt_win is not None
-                or not info.asset_url):
-            return  # nothing installable for this platform/feed
-        if not self._update_idle():
-            self._update_prompt_tries += 1
-            if self._update_prompt_tries <= 75:  # ~5 min of deferral
-                try:
-                    self.root.after(4000, self._maybe_prompt_update)
-                except Exception:  # noqa: BLE001 - shutting down
-                    pass
-            return
-        self._show_update_prompt(info)
-
-    def _show_update_prompt(self, info):
-        win = tk.Toplevel(self.root)
-        self._update_prompt_win = win
-        win.title("Exalt Eye — Update available")
-        win.configure(bg=self.BG)
-        win.resizable(False, False)
-        win.attributes("-topmost", True)
-        tk.Label(win, text=f"Exalt Eye {info.tag} is available",
-                 bg=self.BG, fg=self.ACCENT,
-                 font=("Segoe UI", 12, "bold"),
-                 anchor="w").pack(fill="x", padx=14, pady=(12, 2))
-        tk.Label(win, text=f"You have {_APP_VERSION}. Your settings, "
-                           "icons and loot session are kept.\n"
-                           "Exalt Eye restarts itself to finish "
-                           "the update.",
-                 bg=self.BG, fg=self.FG, justify="left",
-                 anchor="w").pack(fill="x", padx=14, pady=(0, 6))
-        self._update_status = tk.Label(
-            win, text="", bg=self.BG, fg=self.MUTED, justify="left",
-            anchor="w", wraplength=420)
-        self._update_status.pack(fill="x", padx=14, pady=(0, 6))
-        row = tk.Frame(win, bg=self.BG)
-        row.pack(fill="x", padx=14, pady=(0, 12))
-        self._update_btn = tk.Button(
-            row, text="Update now", bg="#2a2118", fg=self.GOOD,
-            relief="flat", padx=10,
-            command=lambda: self._start_update_download(info))
-        self._update_btn.pack(side="left")
-        self._later_btn = tk.Button(
-            row, text="Later", bg="#2a2118", fg=self.FG,
-            relief="flat", padx=10, command=self._decline_update)
-        self._later_btn.pack(side="right")
-        win.protocol("WM_DELETE_WINDOW", self._decline_update)
-        win.update_idletasks()
-        x = max((win.winfo_screenwidth() - win.winfo_width()) // 2, 0)
-        y = max((win.winfo_screenheight() - win.winfo_height()) // 3, 0)
-        win.geometry(f"+{x}+{y}")
-        win.focus_force()
-
-    def _decline_update(self):
-        # "Later" (or closing the prompt): no re-prompt this launch;
-        # the notice stays in the console and the settings window.
-        self._update_declined = True
-        if self._update_prompt_win is not None:
-            try:
-                self._update_prompt_win.destroy()
-            except Exception:  # noqa: BLE001 - already gone
-                pass
-            self._update_prompt_win = None
-
-    def _set_update_status(self, text):
-        if getattr(self, "_update_status", None) is not None:
-            try:
-                self._update_status.config(text=text)
-            except Exception:  # noqa: BLE001 - window closing
-                pass
-
-    def _start_update_download(self, info):
-        try:
-            self._update_btn.config(state="disabled")
-            self._later_btn.config(state="disabled")
-        except Exception:  # noqa: BLE001 - window closing
-            pass
-        self._set_update_status("Downloading…")
-
-        def progress(done, total):
-            pct = (f"{done * 100 // total}%"
-                   if total else f"{done // 1024} KB")
-            try:
-                self.root.after(
-                    0, lambda: self._set_update_status(
-                        f"Downloading… {pct}"))
-            except Exception:  # noqa: BLE001 - shutting down
-                pass
-
-        def work():
-            try:
-                helper, _plan = _updater.prepare_update(
-                    info, APP_DIR, from_version=_APP_VERSION,
-                    progress=progress)
-            except Exception as exc:  # noqa: BLE001 - shown in prompt
-                msg = str(exc)
-                try:
-                    self.root.after(
-                        0, lambda: self._update_failed(msg))
-                except Exception:  # noqa: BLE001 - shutting down
-                    pass
-                return
-            try:
-                self.root.after(
-                    0, lambda: self._finish_update(helper))
-            except Exception:  # noqa: BLE001 - shutting down
-                pass
-
-        threading.Thread(target=work, name="update-download",
-                         daemon=True).start()
-
-    def _update_failed(self, msg):
-        print(f"[update] update failed: {msg}")
-        self._set_update_status(
-            f"⚠ Update failed: {msg}\n"
-            "Your current version is untouched.")
-        try:
-            self._update_btn.config(state="normal")
-            self._later_btn.config(state="normal", text="Close")
-        except Exception:  # noqa: BLE001 - window closing
-            pass
-
-    def _finish_update(self, helper):
-        self._set_update_status("Restarting to apply the update…")
-        try:
-            _updater.launch_helper(helper)
-        except Exception as exc:  # noqa: BLE001 - shown in prompt
-            self._update_failed(str(exc))
-            return
-        print("[update] helper launched; exiting to let it swap "
-              "the install")
-        self.root.after(400, self._exit_for_update)
-
-    def _exit_for_update(self):
-        try:
-            self.root.destroy()
-        except Exception:  # noqa: BLE001 - already gone
-            pass
-        os._exit(0)  # the helper is waiting on this process
-
-    def _cleanup_update_backup(self):
-        # First launch after a self-update: the new version runs,
-        # so the previous version's backup can go (updater logs it).
-        try:
-            _updater.cleanup_after_update(APP_DIR)
-        except Exception:  # noqa: BLE001 - never block startup
-            pass
-
     # ----------------------------------------------------------------- run
     def run(self):
         for problem in self._hotkey_problems:
@@ -3676,10 +3489,8 @@ class Overlay:
         print("  Scan results also hide on "
               + (" + ".join(bits) if bits else "the Hide keybind")
               + ". Ctrl+C in this console quits.")
-        _check_update_async_info(self._on_update_notice)
         _ensure_shortcut_async(self.cfg, self._mark_shortcut_done,
                                icon=APP_DIR / "logo.png")
-        self.root.after(2500, self._cleanup_update_backup)
         self.root.mainloop()
 
 
