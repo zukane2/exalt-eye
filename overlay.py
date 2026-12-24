@@ -29,7 +29,6 @@ from pathlib import Path
 
 import keyboard  # global hotkeys
 
-from desktop_shortcut import ensure_async as _ensure_shortcut_async
 from price_sources import (NinjaClient, TradeClient,
                            TradeUnavailable, format_price, format_total_price,
                            price_age_text)
@@ -104,12 +103,6 @@ DEFAULT_CONFIG = {
     "hide_on_click": True,
     "label_timeout_enabled": False,
     "label_timeout_seconds": 0,  # used only if label_timeout_enabled
-    # First frozen launch drops a Desktop shortcut to the exe
-    # (desktop_shortcut.py). Once-only: this flag is set after
-    # creation and never cleared by the app — if the user deletes
-    # the shortcut it stays deleted (remove the flag by hand to
-    # get it back).
-    "desktop_shortcut_created": False,
 }
 
 
@@ -3458,17 +3451,6 @@ class Overlay:
         self._settings_note("Keybinds reset to defaults (saved).")
         print("[keybinds] reset to defaults")
 
-    def _mark_shortcut_done(self):
-        # desktop_shortcut ensure callback (runs on its thread):
-        # persist the once-only flag in memory + config.json.
-        # Never raises — a failed flag write just means the
-        # (idempotent) existence check runs again next launch.
-        self.cfg["desktop_shortcut_created"] = True
-        try:
-            save_config_value("desktop_shortcut_created", True)
-        except OSError:
-            pass
-
     # ----------------------------------------------------------------- run
     def run(self):
         for problem in self._hotkey_problems:
@@ -3489,8 +3471,6 @@ class Overlay:
         print("  Scan results also hide on "
               + (" + ".join(bits) if bits else "the Hide keybind")
               + ". Ctrl+C in this console quits.")
-        _ensure_shortcut_async(self.cfg, self._mark_shortcut_done,
-                               icon=APP_DIR / "logo.png")
         self.root.mainloop()
 
 
