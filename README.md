@@ -13,31 +13,28 @@ One always-on-top borderless window over the game (Windowed Fullscreen).
 
 ## Install (Windows)
 
-1. Download **`exalt-eye-windows-exe.zip`** from the
-   [GitHub release page](https://github.com/exalteye-poe2/exalt-eye/releases/tag/v0.1-alpha)
-   and unzip it anywhere. The zip contains a single **`ExaltEye`**
-   folder — everything is inside it.
-2. Open the `ExaltEye` folder and double-click **`ExaltEye.exe`**
-   inside it. That's it — **no Python to install**, nothing else to
-   set up. Windows SmartScreen may warn because the exe is unsigned:
+1. Open this fork's **Actions** tab and select the latest successful
+   **Build Windows** run. Download the `ExaltEye-Windows-x64` artifact.
+2. Extract the ZIP anywhere. Open the extracted `ExaltEye` folder and
+   double-click `ExaltEye.exe`. No Python installation is required.
+   Windows SmartScreen may warn because the executable is unsigned:
    click *More info* → *Run anyway*.
    **Keep the console window open:** closing it closes Exalt Eye.
-3. On first launch Exalt Eye creates a **Desktop shortcut** for
-   itself, so next time you can start it from there.
+3. On first launch Exalt Eye creates an **Exalt Eye** shortcut on your
+   Windows Desktop. The shortcut points to the executable in the folder
+   where you extracted it.
 
-**Updates are automatic:** Exalt Eye checks GitHub once per launch;
-when a new version is out it offers a one-click update and restarts
-itself — your `config.json`, `icons/` and loot session are kept.
-
-Coming from the old Python version? Download the exe zip once and
-run it — after that, updates happen inside the app.
+**Updates are manual in this fork.** The application does not check for,
+download, or install updates. To update, download a newer successful
+build artifact from this repository's Actions tab and replace the
+application folder. Keep your `config.json`, `icons/`, and
+`loot_session.json` if you want to preserve settings and cached data.
 
 (Running from source instead: install Python 3.11+ with *"Add
 python.exe to PATH"* ticked, unzip the source, double-click
 `run.bat` — the first launch installs the dependencies for you:
 `keyboard`, `Pillow`, `numpy` and the `winrt-windows-*` OCR
 packages. No Tesseract install needed on Windows.)
-
 ## Use
 
 PoE2 must be in **Windowed Fullscreen / Borderless** (not exclusive fullscreen).
