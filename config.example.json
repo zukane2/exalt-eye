@@ -23,5 +23,6 @@
   "hotkey_refresh_prices": "ctrl+shift+r",
   "hotkey_loot_new_map": "shift+f11",
   "hotkey_hide": "esc",
-  "hotkey_settings": "f3"
+  "hotkey_settings": "f3",
+  "desktop_shortcut_created": false
 }
