@@ -39,7 +39,8 @@ jobs:
       - name: Build portable application folder
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --console --name ExaltEye --distpath dist --workpath build/pyinstaller --specpath build --add-data "docs/logo.png;." --collect-all winrt overlay.py
+          $logo = (Resolve-Path "docs/logo.png").Path
+          python -m PyInstaller --noconfirm --clean --onedir --console --name ExaltEye --distpath dist --workpath build/pyinstaller --specpath build --add-data "$logo;." --collect-all winrt overlay.py
           if (!(Test-Path "dist/ExaltEye/ExaltEye.exe")) {
             throw "PyInstaller did not produce dist/ExaltEye/ExaltEye.exe"
           }
