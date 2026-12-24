@@ -1,0 +1,61 @@
+name: Build Windows
+
+on:
+  push:
+    branches:
+      - main
+      - "custom/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies and build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt "pyinstaller>=6,<7" pytest
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build portable application folder
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --console --name ExaltEye --distpath dist --workpath build/pyinstaller --specpath build --add-data "docs/logo.png;." --collect-all winrt overlay.py
+          if (!(Test-Path "dist/ExaltEye/ExaltEye.exe")) {
+            throw "PyInstaller did not produce dist/ExaltEye/ExaltEye.exe"
+          }
+          Copy-Item README.md "dist/ExaltEye/README.md"
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/ExaltEye" -DestinationPath "ExaltEye-Windows-x64.zip" -CompressionLevel Optimal
+          if (!(Test-Path "ExaltEye-Windows-x64.zip")) {
+            throw "Portable ZIP was not created"
+          }
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExaltEye-Windows-x64
+          path: ExaltEye-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
