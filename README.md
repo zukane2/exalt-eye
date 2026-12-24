@@ -20,9 +20,7 @@ One always-on-top borderless window over the game (Windowed Fullscreen).
    Windows SmartScreen may warn because the executable is unsigned:
    click *More info* → *Run anyway*.
    **Keep the console window open:** closing it closes Exalt Eye.
-3. On first launch Exalt Eye creates an **Exalt Eye** shortcut on your
-   Windows Desktop. The shortcut points to the executable in the folder
-   where you extracted it.
+3. No Desktop shortcut is created. Launch `ExaltEye.exe` directly from its extracted folder.
 
 **Updates are manual in this fork.** The application does not check for,
 download, or install updates. To update, download a newer successful
